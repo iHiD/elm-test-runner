@@ -43,6 +43,10 @@ RUN cd extract-test-code \
 # Pack together things to copy to the runner container
 COPY bin/run.sh bin/run.sh
 COPY bin/smoke_test.sh bin/smoke_test.sh
+COPY bin/build-program.sh bin/build-program.sh
+COPY bin/run-program.sh bin/run-program.sh
+COPY bin/run-program.js bin/run-program.js
+COPY bin/run-program-tests.sh bin/run-program-tests.sh
 
 # Lightweight runner container
 FROM node:26-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
