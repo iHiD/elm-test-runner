@@ -29,3 +29,13 @@ docker run \
     --mount type=tmpfs,dst=/tmp \
     --entrypoint /opt/test-runner/bin/smoke_test.sh \
     elm-test-runner
+
+# Test the scripts that build and run a program
+docker run \
+    --rm \
+    --read-only \
+    --network none \
+    --mount type=bind,src=$(realpath program-tests),dst=/opt/test-runner/program-tests,readonly \
+    --tmpfs /tmp:exec \
+    --entrypoint /opt/test-runner/bin/run-program-tests.sh \
+    elm-test-runner

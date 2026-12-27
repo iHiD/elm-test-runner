@@ -10,3 +10,26 @@ bin/run-in-docker.sh <exercise-slug> <exercise-directory> <output-directory>
 # Windows
 bin/run-in-docker.ps1 <exercise-slug> <exercise-directory> <output-directory>
 ```
+
+## Running a program
+
+A caller that runs one program several times builds it once, so building and running are two scripts.
+
+`bin/build-program.sh <program-dir>` builds the Elm modules in that folder, with `Main.elm` as the entry module.
+The folder holds `.elm` files with no Elm project around them.
+The script makes a project in the folder's `build` folder, with a copy of those files as its code and the packages from the cache, and builds it with `elm make` to `build/main.js`.
+The compiler's errors go to the error output, and a program that doesn't compile gives an exit code other than 0.
+
+Elm gives a function no way to learn the line it was named on.
+A library that needs the line can put `preprocess.js` in the folder.
+After the code builds as it was written, the script runs `node preprocess.js <path to the copy of the code>`, and builds the program again from what that left there.
+
+`bin/run-program.sh <program-dir>` runs the built program once with Node, from that folder.
+`Main.elm`'s `main` is a `Platform.worker` program.
+An Elm program reaches the outside world only through its ports, so a library that has ports puts `ports.js` in the folder.
+It exports a function, and `bin/run-program.js` calls it with the running program.
+The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script.
+The program inherits them, and its library uses them to send each call to the caller and read the reply.
+The program's output, error output and exit code are its own.
+
+`bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
