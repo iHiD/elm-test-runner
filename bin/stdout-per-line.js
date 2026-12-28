@@ -1,6 +1,7 @@
 // Debug.log is the only way an Elm program prints, and it can't learn its line.
 // This script rewrites each Debug.log in the build's copy of Main.elm on line 7 into (worldsStdoutLogAt 7),
 // and adds worldsStdoutLogAt at the end of the file, so no line moves.
+// Its arguments' names start with "worlds", because Elm refuses a name that hides one of the student's.
 // worldsStdoutLogAt prints the line in front of the text, and bin/run-program.js sends it as @stdout_written.
 // Usage: node stdout-per-line.js <path to Main.elm>
 const fs = require("fs");
@@ -12,8 +13,8 @@ const helper = `
 
 
 worldsStdoutLogAt : Int -> String -> a -> a
-worldsStdoutLogAt line tag value =
-    Debug.log ("\\u{0001}S" ++ String.fromInt line ++ "\\t" ++ tag) value
+worldsStdoutLogAt worldsLine worldsTag worldsValue =
+    Debug.log ("\\u{0001}S" ++ String.fromInt worldsLine ++ "\\t" ++ worldsTag) worldsValue
 `;
 
 // Splits the code into tokens that join back into the same text.
