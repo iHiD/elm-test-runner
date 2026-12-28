@@ -46,6 +46,8 @@ COPY bin/smoke_test.sh bin/smoke_test.sh
 COPY bin/build-program.sh bin/build-program.sh
 COPY bin/run-program.sh bin/run-program.sh
 COPY bin/run-program.js bin/run-program.js
+COPY bin/runtime-errors.js bin/runtime-errors.js
+COPY bin/compile-errors.js bin/compile-errors.js
 COPY bin/run-program-tests.sh bin/run-program-tests.sh
 
 # Lightweight runner container
