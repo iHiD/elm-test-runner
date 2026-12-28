@@ -40,12 +40,18 @@ RUN cd extract-test-code \
   && cd src \
   && cp cli.js main.js ../../bin
 
+# Build the tool that writes tracer calls into a program, with the same parser as the extractor
+COPY trace-program trace-program
+RUN cd trace-program \
+  && elm make --optimize src/Main.elm --output=../bin/trace-program-elm.js
+
 # Pack together things to copy to the runner container
 COPY bin/run.sh bin/run.sh
 COPY bin/smoke_test.sh bin/smoke_test.sh
 COPY bin/build-program.sh bin/build-program.sh
 COPY bin/run-program.sh bin/run-program.sh
 COPY bin/run-program.js bin/run-program.js
+COPY bin/trace-program.js bin/trace-program.js
 COPY bin/run-program-tests.sh bin/run-program-tests.sh
 
 # Lightweight runner container
