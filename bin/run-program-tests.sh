@@ -15,11 +15,29 @@ exit_code=0
 work_dir=$(mktemp -d)
 
 # Copies a program's folder to a place the build can write to, and builds it.
+# A folder with only Main.elm uses the maze's library.
+# The build's events go to a file, as they would go to the calls pipe.
 # $1: program
 build_program() {
   cp -r "program-tests/$1" "${work_dir}/$1"
-  bin/build-program.sh "${work_dir}/$1" > "${work_dir}/build-output" 2>&1
+  if [ ! -f "${work_dir}/$1/Maze.elm" ]; then
+    cp program-tests/maze/Interop.elm program-tests/maze/Maze.elm program-tests/maze/ports.js program-tests/maze/preprocess.js "${work_dir}/$1/"
+  fi
+  : > "${work_dir}/build-events"
+  INTEROP_CALLS="${work_dir}/build-events" bin/build-program.sh "${work_dir}/$1" > "${work_dir}/build-output" 2>&1
   build_exit_code=$?
+}
+
+# Checks that a file has a line that starts with the given text, which printf reads, so \t is a tab.
+# $1: what is checked
+# $2: file
+# $3: start of the line
+check_line() {
+  if ! awk -v start="$(printf "$3")" 'index($0, start) == 1 { found = 1 } END { exit !found }' "$2"; then
+    echo "$1: no line starts with '$3'"
+    cat "$2"
+    exit_code=1
+  fi
 }
 
 # Runs the built program, records each call as name:line, and answers each one.
@@ -59,6 +77,13 @@ run_program() {
 
   wait "${program}"
   program_exit_code=$?
+  # The caller stops at the end of the pipe, once it has read the events the program sent as it ended.
+  # A program that never opened the pipes leaves it waiting, so it is stopped after 2 seconds.
+  tries=0
+  while kill -0 "${caller}" 2> /dev/null && [ ${tries} -lt 20 ]; do
+    sleep 0.1
+    tries=$((tries + 1))
+  done
   kill "${caller}" 2> /dev/null
   wait "${caller}" 2> /dev/null
   received=$(tr '\n' ' ' < "${work_dir}/received")
@@ -72,7 +97,7 @@ check() {
   fi
 }
 
-calls_to_the_turn="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout') program_started:0 can_move:13 move:17 can_move:13 move:17 can_move:13 turn_left:20 "
+calls_to_the_turn="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.structured_errors') program_started:0 can_move:13 move:17 can_move:13 move:17 can_move:13 turn_left:20 "
 
 echo "maze: one build, then three runs of it"
 build_program maze
@@ -104,11 +129,25 @@ if ! grep -q '^15|' "${work_dir}/build-output"; then
   cat "${work_dir}/build-output"
   exit_code=1
 fi
+check_line "does-not-compile: error event" "${work_dir}/build-events" '@error_raised\tcompile\t15\tTYPE MISMATCH\tSomething is off with the body of the `count` definition:'
+if ! grep -q "$(printf '\tfile\tMain.elm\tstart_column\t5\tend_line\t15\tend_column\t12\t')" "${work_dir}/build-events"; then
+  echo "does-not-compile: the error event doesn't give the columns"
+  cat "${work_dir}/build-events"
+  exit_code=1
+fi
 
 echo "does-not-compile: a run of a program that was never built"
 run_program does-not-compile 'ok'
 check "does-not-compile: run exit code" "${program_exit_code}" 1
 check "does-not-compile: calls" "${received}" ""
+
+echo "crashes: an error after a reply names its line and the functions it passed through"
+build_program crashes
+check "crashes: build exit code" "${build_exit_code}" 0
+run_program crashes 'ok'
+check "crashes: exit code" "${program_exit_code}" 1
+check_line "crashes: error event" "${work_dir}/received" '@error_raised:runtime\t14\tDebug.todo\tno way out\tfile\tMain.elm\traw\t'
+check "crashes: frames" "$(grep '^@error_frame_added' "${work_dir}/received" | tr '\n' ' ')" "$(printf '@error_frame_added:12\tMain.elm\tsteps @error_frame_added:21\tMain.elm\tsolution ')"
 
 if [ ${exit_code} -eq 0 ]; then
   echo "run-program tests passed"
