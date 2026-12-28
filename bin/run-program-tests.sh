@@ -15,14 +15,21 @@ exit_code=0
 work_dir=$(mktemp -d)
 
 # Copies a program's folder to a place the build can write to, and builds it.
+# A folder with only Main.elm uses the maze's library.
+# The build's events go to a file, as they would go to the calls pipe.
 # $1: program
 build_program() {
   cp -r "program-tests/$1" "${work_dir}/$1"
-  bin/build-program.sh "${work_dir}/$1" > "${work_dir}/build-output" 2>&1
+  if [ ! -f "${work_dir}/$1/Maze.elm" ]; then
+    cp program-tests/maze/Interop.elm program-tests/maze/Maze.elm program-tests/maze/ports.js program-tests/maze/preprocess.js "${work_dir}/$1/"
+  fi
+  : > "${work_dir}/build-events"
+  INTEROP_CALLS="${work_dir}/build-events" bin/build-program.sh "${work_dir}/$1" > "${work_dir}/build-output" 2>&1
   build_exit_code=$?
 }
 
 # Runs the built program, records each call as name:line, and answers each one.
+# received holds the calls and events, apart from the events from lines and variables, and received-all holds them all.
 # The program can move twice, and the test chooses the reply to turn_left.
 # $1: program
 # $2: reply to turn_left
@@ -30,6 +37,7 @@ run_program() {
   pipes=$(mktemp -d)
   mkfifo "${pipes}/calls" "${pipes}/replies"
   : > "${work_dir}/received"
+  : > "${work_dir}/received-all"
 
   INTEROP_CALLS="${pipes}/calls" INTEROP_REPLIES="${pipes}/replies" \
     bin/run-program.sh "${work_dir}/$1" > "${work_dir}/output" 2>&1 &
@@ -40,7 +48,11 @@ run_program() {
     exec 3< "${pipes}/calls" 4> "${pipes}/replies"
     moves=0
     while IFS="$(printf '\t')" read -r name line <&3; do
-      echo "${name}:${line}" >> "${work_dir}/received"
+      printf "%s:%s\n" "${name}" "${line}" >> "${work_dir}/received-all"
+      case "${name}" in
+        @line_started | @variable_changed | @lines_stopped) ;;
+        *) printf "%s:%s\n" "${name}" "${line}" >> "${work_dir}/received" ;;
+      esac
       case "${name}" in @*) continue ;; esac
       case "${name}" in
         can_move)
@@ -72,7 +84,7 @@ check() {
   fi
 }
 
-calls_to_the_turn="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout') program_started:0 can_move:13 move:17 can_move:13 move:17 can_move:13 turn_left:20 "
+calls_to_the_turn="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines') program_started:0 can_move:13 move:17 can_move:13 move:17 can_move:13 turn_left:20 "
 
 echo "maze: one build, then three runs of it"
 build_program maze
@@ -109,6 +121,13 @@ echo "does-not-compile: a run of a program that was never built"
 run_program does-not-compile 'ok'
 check "does-not-compile: run exit code" "${program_exit_code}" 1
 check "does-not-compile: calls" "${received}" ""
+
+echo "lines: each line, parameter and let value is sent as it runs"
+build_program lines
+check "lines: build exit code" "${build_exit_code}" 0
+check "lines: build output" "$(cat "${work_dir}/build-output")" ""
+run_program lines 'ok'
+check "lines: events" "$(tr '\t\n' '  ' < "${work_dir}/received-all")" "@launched:tests.results_per_test tests.task_ids programs.stdout programs.executed_lines program_started:0 can_move:22 @variable_changed:24 free True @line_started:26 @variable_changed:12 count 2 @line_started:13 @line_started:14 @variable_changed:26 total 2 @line_started:28 @line_started:29 move:29 turn_left:29 "
 
 if [ ${exit_code} -eq 0 ]; then
   echo "run-program tests passed"

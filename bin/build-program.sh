@@ -19,7 +19,7 @@ if [ -z "$1" ]; then
 fi
 
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\n' > "${INTEROP_CALLS}"
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\n' > "${INTEROP_CALLS}"
 fi
 
 root_dir=$(dirname "$(dirname "$(realpath "$0")")")
@@ -63,10 +63,28 @@ fi
 # so its errors are the ones that were printed.
 if [ -f "${program_dir}/preprocess.js" ]; then
   node "${program_dir}/preprocess.js" "${build_dir}/src" >&2 || exit 1
+fi
+
+# bin/trace-program.js writes tracer calls into Main.elm without moving any line, so that the program
+# reports each line it runs and each name it binds. If the traced copy doesn't build,
+# the program is built without them, and bin/run-program.sh leaves programs.executed_lines out of its features.
+cp src/Main.elm Main.elm.before-trace
+if [ -f traced ]; then
+  rm traced
+fi
+if node "${root_dir}/bin/trace-program.js" src/Main.elm 2> /dev/null; then
+  build
+  if [ ${exit_code} -eq 0 ]; then
+    touch traced
+  fi
+fi
+if [ ! -f traced ]; then
+  cp Main.elm.before-trace src/Main.elm
   build
   if [ ${exit_code} -ne 0 ]; then
     printf '%s\n' "${output}" >&2
   fi
 fi
+rm Main.elm.before-trace
 
 exit ${exit_code}

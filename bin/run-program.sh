@@ -20,15 +20,20 @@ if [ -z "$1" ]; then
   exit 1
 fi
 
-# The program inherits this open end of the calls pipe, so a caller that reads
-# the pipe until it closes also reads the program's calls.
-if [ -n "${INTEROP_CALLS:-}" ]; then
-    exec 9> "${INTEROP_CALLS}"
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\n' >&9
-fi
-
 root_dir=$(dirname "$(dirname "$(realpath "$0")")")
 cd "$1" || exit 1
+
+# The program inherits this open end of the calls pipe, so a caller that reads
+# the pipe until it closes also reads the program's calls.
+# bin/build-program.sh leaves build/traced if the program it built reports its lines.
+if [ -n "${INTEROP_CALLS:-}" ]; then
+    exec 9> "${INTEROP_CALLS}"
+    if [ -f build/traced ]; then
+        printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\n' >&9
+    else
+        printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\n' >&9
+    fi
+fi
 
 if [ ! -f build/main.js ]; then
   echo "The program has not been built. Build it with bin/build-program.sh first." >&2
