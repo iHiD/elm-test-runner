@@ -66,10 +66,12 @@ module.exports = function (build, send) {
   }
 
   return {
-    send(error) {
+    // A line tracer knows the line that was running, and passes it as currentLine.
+    send(error, currentLine) {
       const stack = frames(error);
       const { type, line, endLine, message } = describe(error);
-      const fields = ["runtime", line ?? (stack[0] ? stack[0].line : ""), type, message, "file", "Main.elm"];
+      const fallback = currentLine ?? (stack[0] ? stack[0].line : "");
+      const fields = ["runtime", line ?? fallback, type, message, "file", "Main.elm"];
       if (endLine) fields.push("end_line", endLine);
       fields.push("raw", `${error.name || "Error"}: ${error.message ?? error}`);
       send("@error_raised\t" + fields.map(escape).join("\t"));
