@@ -29,9 +29,9 @@ cd "$1" || exit 1
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
     if [ -f build/traced ]; then
-        printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines\n' >&9
+        printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.stdout_per_line\tprograms.executed_lines\tprograms.structured_errors\n' >&9
     else
-        printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\n' >&9
+        printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.stdout_per_line\tprograms.structured_errors\n' >&9
     fi
 fi
 

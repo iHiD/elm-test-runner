@@ -28,6 +28,18 @@ build_program() {
   build_exit_code=$?
 }
 
+# Checks that a file has a line that starts with the given text, which printf reads, so \t is a tab.
+# $1: what is checked
+# $2: file
+# $3: start of the line
+check_line() {
+  if ! awk -v start="$(printf "$3")" 'index($0, start) == 1 { found = 1 } END { exit !found }' "$2"; then
+    echo "$1: no line starts with '$3'"
+    cat "$2"
+    exit_code=1
+  fi
+}
+
 # Runs the built program, records each call as name:line, and answers each one.
 # received holds the calls and events, apart from the events from lines and variables, and received-all holds them all.
 # The program can move twice, and the test chooses the reply to turn_left.
@@ -91,7 +103,7 @@ check() {
   fi
 }
 
-calls_to_the_turn="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.executed_lines') program_started:0 can_move:13 move:17 can_move:13 move:17 can_move:13 turn_left:20 "
+calls_to_the_turn="$(printf '@launched:tests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.stdout_per_line\tprograms.executed_lines\tprograms.structured_errors') program_started:0 can_move:13 move:17 can_move:13 move:17 can_move:13 turn_left:20 "
 
 echo "maze: one build, then three runs of it"
 build_program maze
@@ -123,6 +135,12 @@ if ! grep -q '^15|' "${work_dir}/build-output"; then
   cat "${work_dir}/build-output"
   exit_code=1
 fi
+check_line "does-not-compile: error event" "${work_dir}/build-events" '@error_raised\tcompile\t15\tTYPE MISMATCH\tSomething is off with the body of the `count` definition:'
+if ! grep -q "$(printf '\tfile\tMain.elm\tstart_column\t5\tend_line\t15\tend_column\t12\t')" "${work_dir}/build-events"; then
+  echo "does-not-compile: the error event doesn't give the columns"
+  cat "${work_dir}/build-events"
+  exit_code=1
+fi
 
 echo "does-not-compile: a run of a program that was never built"
 run_program does-not-compile 'ok'
@@ -134,7 +152,25 @@ build_program lines
 check "lines: build exit code" "${build_exit_code}" 0
 check "lines: build output" "$(cat "${work_dir}/build-output")" ""
 run_program lines 'ok'
-check "lines: events" "$(tr '\t\n' '  ' < "${work_dir}/received-all")" "@launched:tests.results_per_test tests.task_ids programs.stdout programs.executed_lines program_started:0 can_move:22 @variable_changed:24 free True @line_started:26 @variable_changed:12 count 2 @line_started:13 @line_started:14 @variable_changed:26 total 2 @line_started:28 @line_started:29 move:29 turn_left:29 "
+check "lines: events" "$(tr '\t\n' '  ' < "${work_dir}/received-all")" "@launched:tests.results_per_test tests.task_ids programs.stdout programs.stdout_per_line programs.executed_lines programs.structured_errors program_started:0 can_move:22 @variable_changed:24 free True @line_started:26 @variable_changed:12 count 2 @line_started:13 @line_started:14 @variable_changed:26 total 2 @line_started:28 @line_started:29 move:29 turn_left:29 "
+
+echo "crashes: an error after a reply names its line and the functions it passed through"
+build_program crashes
+check "crashes: build exit code" "${build_exit_code}" 0
+run_program crashes 'ok'
+check "crashes: exit code" "${program_exit_code}" 1
+check_line "crashes: error event" "${work_dir}/received" '@error_raised:runtime\t14\tDebug.todo\tno way out\tfile\tMain.elm\traw\t'
+check "crashes: frames" "$(grep '^@error_frame_added' "${work_dir}/received" | tr '\n' ' ')" "$(printf '@error_frame_added:12\tMain.elm\tsteps @error_frame_added:21\tMain.elm\tsolution ')"
+
+echo "prints: each Debug.log is sent with its line, in order with the calls"
+build_program prints
+check "prints: build exit code" "${build_exit_code}" 0
+check "prints: build output" "$(cat "${work_dir}/build-output")" ""
+run_program prints 'ok'
+check "prints: order" "$(grep -v '^@launched' "${work_dir}/received" | cut -f 1 | tr '\n' ' ')" "@stdout_written:14 program_started:0 can_move:14 @stdout_written:17 move:18 "
+check_line "prints: a print as the program loads" "${work_dir}/received" '@stdout_written:14\tbuilding: Call ["can_move","14"] <function>'
+check_line "prints: a print after a reply" "${work_dir}/received" '@stdout_written:17\tfree: True'
+check "prints: output" "${output}" ""
 
 if [ ${exit_code} -eq 0 ]; then
   echo "run-program tests passed"
